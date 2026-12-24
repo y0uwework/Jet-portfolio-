@@ -8,7 +8,8 @@
  * Tailwind: v4 or v3.4+, no config changes
  * Assets:   public/assets/  (su57.glb, the sky .jpg files, cloud.png, poster.jpg)
  */
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -42,6 +43,8 @@ import formation from "@/components/sections/formation";
 import final from "@/components/sections/final";
 import { PARTS } from "@/components/sections/systems/parts";
 import type { Pin } from "@/components/sections/systems/types";
+import Footer from "@/components/Footer";
+import PlainPage from "@/components/PlainPage";
 
 const body = Barlow({ subsets: ["latin"], weight: ["400", "500"] });
 const condensed = Barlow_Condensed({
@@ -880,69 +883,29 @@ function createAudio() {
    ===================================================================== */
 type Refs = {
   root: RefObject<HTMLDivElement | null>;
-  story: RefObject<HTMLElement | null>;
   canvas: RefObject<HTMLCanvasElement | null>;
   scrim: RefObject<HTMLDivElement | null>;
   loading: RefObject<HTMLParagraphElement | null>;
   debug: RefObject<HTMLParagraphElement | null>;
 };
 
-function useSortie(refs: Refs) {
+function useSortie(refs: Refs, onLive: (live: boolean) => void) {
   useEffect(() => {
     const root = refs.root.current!,
-      story = refs.story.current!,
       canvas = refs.canvas.current!;
     const scrim = refs.scrim.current!,
-      loading = refs.loading.current!,
+      loadingRef = refs.loading,
       debugEl = refs.debug.current!;
 
     env.debug = new URLSearchParams(location.search).has("debug");
     env.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     env.isMobile = matchMedia("(max-width: 768px), (pointer: coarse)").matches;
 
-    const all = <T extends HTMLElement>(q: string) =>
-      Array.from(story.querySelectorAll<T>(q));
-    const sections = all("section");
-    const columns = all("[data-column]");
-    const beats = all("[data-beat]").map((el) => ({
-      el,
-      in: Number(el.dataset.in),
-      out: Number(el.dataset.out),
-      still: "still" in el.dataset,
-    }));
-    const pins: Pin[] = all("[data-pin]").map((el) => ({
-      part: el.dataset.pin!,
-      beat: el,
-      box: el.querySelector<HTMLElement>("[data-box]")!,
-      dot: el.querySelector<HTMLElement>("[data-dot]")!,
-      line: el.querySelector<HTMLElement>("[data-line]")!,
-    }));
-
-    /** size the scroll track so each scene starts exactly at its `from` % */
-    const setLive = (on: boolean) => {
-      root.classList.toggle("live", on);
-      sections.forEach((sec) => {
-        const vh =
-          (Number(sec.dataset.span) / 100) * CONTENT.scrollLength +
-          ("last" in sec.dataset ? 100 : 0);
-        sec.style.height = on ? `${vh}vh` : "";
-      });
-      if (!on) {
-        beats.forEach((b) => b.el.removeAttribute("style"));
-        pins.forEach((p) =>
-          [p.box, p.dot, p.line].forEach((el) => el.removeAttribute("style")),
-        );
-        scrim.removeAttribute("style");
-      }
-    };
     const progress = (pct: number) => {
+      const loading = loadingRef.current;
+      if (!loading) return;
       loading.classList.toggle("hidden", pct >= 100);
       loading.textContent = `Preflight ${Math.round(pct)}%`;
-    };
-    /* hidden links must not catch clicks */
-    const syncPointer = () => {
-      for (const b of beats)
-        b.el.style.pointerEvents = +b.el.style.opacity > 0.5 ? "auto" : "none";
     };
 
     /* everything that needs undoing is pushed here, and unwound in reverse */
@@ -978,6 +941,53 @@ function useSortie(refs: Refs) {
       cleanups.push(() => skies.dispose());
       await skies.ready;
       if (cancelled) return;
+
+      /* the 3D world is ready: swap the plain page for the live story */
+      flushSync(() => onLive(true));
+      root.classList.add("live");
+      const story = root.querySelector<HTMLElement>("main")!;
+      const all = <T extends HTMLElement>(q: string) =>
+        Array.from(story.querySelectorAll<T>(q));
+      const sections = all("section");
+      const columns = all("[data-column]");
+      const beats = all("[data-beat]").map((el) => ({
+        el,
+        in: Number(el.dataset.in),
+        out: Number(el.dataset.out),
+        still: "still" in el.dataset,
+      }));
+      const pins: Pin[] = all("[data-pin]").map((el) => ({
+        part: el.dataset.pin!,
+        beat: el,
+        box: el.querySelector<HTMLElement>("[data-box]")!,
+        dot: el.querySelector<HTMLElement>("[data-dot]")!,
+        line: el.querySelector<HTMLElement>("[data-line]")!,
+      }));
+
+      /** size the scroll track so each scene starts exactly at its `from` % */
+      const setLive = (on: boolean) => {
+        root.classList.toggle("live", on);
+        sections.forEach((sec) => {
+          const vh =
+            (Number(sec.dataset.span) / 100) * CONTENT.scrollLength +
+            ("last" in sec.dataset ? 100 : 0);
+          sec.style.height = on ? `${vh}vh` : "";
+        });
+        if (!on) {
+          beats.forEach((b) => b.el.removeAttribute("style"));
+          pins.forEach((p) =>
+            [p.box, p.dot, p.line].forEach((el) => el.removeAttribute("style")),
+          );
+          scrim.removeAttribute("style");
+        }
+        onLive(on);
+      };
+      /* hidden links must not catch clicks */
+      const syncPointer = () => {
+        for (const b of beats)
+          b.el.style.pointerEvents =
+            +b.el.style.opacity > 0.5 ? "auto" : "none";
+      };
 
       const path = createFlightPath();
       const jet = createJet(gltfScene);
@@ -1102,16 +1112,25 @@ function useSortie(refs: Refs) {
    `.live` on the root (set by the hook) turns it into the overlay.
    ===================================================================== */
 export default function Page() {
+  const [live, setLive] = useState(false);
   const refs: Refs = {
     root: useRef<HTMLDivElement>(null),
-    story: useRef<HTMLElement>(null),
     canvas: useRef<HTMLCanvasElement>(null),
     scrim: useRef<HTMLDivElement>(null),
     loading: useRef<HTMLParagraphElement>(null),
     debug: useRef<HTMLParagraphElement>(null),
   };
-  useSortie(refs);
+  useSortie(refs, setLive);
   const { credit } = CONTENT;
+
+  const sections = SECTION_LIST.map(({ Component, scene: s }, i) => (
+    <Component
+      key={s.id}
+      scene={s}
+      last={i === SECTION_LIST.length - 1}
+      cut={CUTS.includes(s.from)}
+    />
+  ));
 
   return (
     <div
@@ -1123,62 +1142,26 @@ export default function Page() {
         aria-hidden
         className="fixed inset-0 hidden h-full w-full in-[.live]:block"
       />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/assets/poster.jpg"
-        alt=""
-        className="h-[55vh] w-full object-cover in-[.live]:hidden"
-        onError={(e) => {
-          e.currentTarget.style.display = "none";
-        }}
-      />
       <div
         ref={refs.scrim}
         aria-hidden
         className="pointer-events-none fixed inset-0 hidden bg-linear-to-tr from-[#070b12]/80 via-[#070b12]/10 to-transparent in-[.live]:block"
-      />
-
-      <p
-        ref={refs.loading}
-        role="status"
-        className="fixed top-4 left-4 z-20 hidden [font-family:var(--font-condensed)] text-lg tracking-widest text-[#9fe8ff] uppercase"
       />
       <p
         ref={refs.debug}
         className="fixed top-4 right-4 z-20 hidden font-mono text-xs text-[#9fe8ff]"
       />
 
-      <main ref={refs.story} className="relative z-10">
-        {SECTION_LIST.map(({ Component, scene: s }, i) => (
-          <Component
-            key={s.id}
-            scene={s}
-            last={i === SECTION_LIST.length - 1}
-            cut={CUTS.includes(s.from)}
-          />
-        ))}
-      </main>
-
-      <footer className="relative z-10 px-5 py-8 text-xs text-white/60 in-[.live]:fixed in-[.live]:right-0 [.live_&]:bottom-0 [.live_&]:max-w-[70vw] [.live_&]:py-2 [.live_&]:text-right [.live_&]:text-[10px]">
-        {credit.text}{" "}
-        <a
-          href={credit.model}
-          target="_blank"
-          rel="noopener"
-          className="underline"
-        >
-          Model
-        </a>
-        {" · "}
-        <a
-          href={credit.license}
-          target="_blank"
-          rel="noopener"
-          className="underline"
-        >
-          License
-        </a>
-      </footer>
+      {live ? (
+        <>
+          <main className="relative z-10">{sections}</main>
+          <Footer credit={credit} />
+        </>
+      ) : (
+        <PlainPage credit={credit} loadingRef={refs.loading}>
+          {sections}
+        </PlainPage>
+      )}
     </div>
   );
 }

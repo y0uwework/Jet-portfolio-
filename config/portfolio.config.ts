@@ -1,14 +1,14 @@
-/**
- * Portfolio config — edit all of your personal details here.
- * The page and metadata read from this file. You do not need to touch app/page.tsx.
- */
+//  Portfolio config — edit all of your personal details here.
+//  The page and metadata read from this file. You do not need to touch app/page.tsx.
+
 import type { PortfolioConfig } from "@/types/portfolio";
 
 const config: PortfolioConfig = {
   name: "Yuvraj Singh",
   role: "Pilot You",
   summary: "[What you build — e.g. web apps, games, tools]",
-  origin: "[How and when you started — e.g. I started coding in 2021 with Python.]",
+  origin:
+    "[How and when you started — e.g. I started coding in 2021 with Python.]",
 
   site: {
     title: "[Your Name] — Portfolio",
@@ -16,9 +16,21 @@ const config: PortfolioConfig = {
   },
 
   skills: [
-    { part: "Cockpit", label: "Frontend", skills: "[React, Next.js, TypeScript, Tailwind]" },
-    { part: "Engines", label: "Backend", skills: "[Node.js, REST APIs, Express]" },
-    { part: "Fuselage", label: "Database", skills: "[PostgreSQL, Prisma, MongoDB]" },
+    {
+      part: "Cockpit",
+      label: "Frontend",
+      skills: "[React, Next.js, TypeScript, Tailwind]",
+    },
+    {
+      part: "Engines",
+      label: "Backend",
+      skills: "[Node.js, REST APIs, Express]",
+    },
+    {
+      part: "Fuselage",
+      label: "Database",
+      skills: "[PostgreSQL, Prisma, MongoDB]",
+    },
     { part: "Wings", label: "Tools", skills: "[Git, Docker, Vercel, Figma]" },
   ],
 

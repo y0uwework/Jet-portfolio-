@@ -9,7 +9,7 @@ export default function SystemsSection({ scene: s, last, cut }: SectionProps) {
   return (
     <SectionShell scene={s} last={last} cut={cut}>
       {systems && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-2 [.live_&]:contents">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-2 in-[.live]:contents">
           {systems.map((sys, i) => {
             const [from, to] = systemSlot(i);
             const out =
@@ -35,7 +35,7 @@ export default function SystemsSection({ scene: s, last, cut }: SectionProps) {
                 />
                 <div
                   data-box
-                  className="border-l-2 border-[#9fe8ff] pl-3 in-[.live]:absolute [.live_&]:top-0 [.live_&]:left-0 [.live_&]:w-max [.live_&]:max-w-[min(18rem,70vw)] [.live_&]:bg-[#070b12]/80 [.live_&]:py-2 [.live_&]:pr-4"
+                  className="border-l-2 border-[#9fe8ff] pl-3 in-[.live]:absolute in-[.live]:top-0 in-[.live]:left-0 in-[.live]:w-max in-[.live]:max-w-[min(18rem,70vw)] in-[.live]:bg-[#070b12]/80 in-[.live]:py-2 in-[.live]:pr-4"
                 >
                   <dt
                     className={`${DISPLAY} text-sm tracking-[0.25em] text-[#9fe8ff] uppercase`}

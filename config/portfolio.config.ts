@@ -11,7 +11,7 @@ const config: PortfolioConfig = {
     "[How and when you started — e.g. I started coding in 2021 with Python.]",
 
   site: {
-    title: "[Your Name] — Portfolio",
+    title: "YOUWE — Portfolio",
     description: "[One sentence about you and your work]",
   },
 

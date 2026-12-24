@@ -8,7 +8,7 @@
  * Tailwind: v4 or v3.4+, no config changes
  * Assets:   public/assets/  (su57.glb, the sky .jpg files, cloud.png, poster.jpg)
  */
-import { useEffect, useRef, type ComponentType, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -21,17 +21,27 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import config from "@/config/portfolio.config";
-import type { Content, Scene, SectionProps } from "@/types/scene";
-import { FADE, systemSlot } from "@/lib/scene";
-import SectionShell from "@/components/SectionShell";
-import HangarSection from "@/components/sections/HangarSection";
-import IgnitionSection from "@/components/sections/IgnitionSection";
-import ClimbSection from "@/components/sections/ClimbSection";
-import SystemsSection from "@/components/sections/SystemsSection";
-import CloudSection from "@/components/sections/CloudSection";
-import BannerSection from "@/components/sections/BannerSection";
-import FormationSection from "@/components/sections/FormationSection";
-import FinalSection from "@/components/sections/FinalSection";
+import type {
+  Content,
+  FlightPath,
+  Scene,
+  SectionModule,
+  Shot,
+  ShotHelpers,
+} from "@/types/scene";
+import { FADE } from "@/lib/scene";
+import { GROUND, MODEL } from "@/lib/jet";
+import { HANGAR, SKIES } from "@/lib/skies";
+import hangar from "@/components/sections/hangar";
+import ignition from "@/components/sections/ignition";
+import climb from "@/components/sections/climb";
+import systems from "@/components/sections/systems";
+import cloud from "@/components/sections/cloud";
+import banner from "@/components/sections/banner";
+import formation from "@/components/sections/formation";
+import final from "@/components/sections/final";
+import { PARTS } from "@/components/sections/systems/parts";
+import type { Pin } from "@/components/sections/systems/types";
 
 const body = Barlow({ subsets: ["latin"], weight: ["400", "500"] });
 const condensed = Barlow_Condensed({
@@ -41,165 +51,30 @@ const condensed = Barlow_Condensed({
 });
 
 /* ---------- types ---------- */
-type Sky = {
-  file: string;
-  scenes: string[];
-  sun: [number, number];
-  color: number;
-  power: number;
-  env: number;
-  fill: number;
-  exposure: number;
-};
-type Part = {
-  anchor: [number, number, number];
-  az: number;
-  el: number;
-  size: number;
-};
-type Shot = {
-  az: number;
-  el: number;
-  fov: number;
-  fill: number;
-  side: number;
-  lag: THREE.Vector3;
-  target: THREE.Vector3;
-  points: THREE.Vector3[];
-  pointsB?: THREE.Vector3[];
-  mixB?: number;
-};
 type Rect = { x0: number; x1: number; y0: number; y1: number };
-type Pin = {
-  part: string;
-  beat: HTMLElement;
-  box: HTMLElement;
-  dot: HTMLElement;
-  line: HTMLElement;
-};
 type Stage = ReturnType<typeof setupScene>;
-type FlightPath = ReturnType<typeof createFlightPath>;
 type CameraRig = ReturnType<typeof createCamera>;
 
 /* =====================================================================
-   CONTENT — personal details come from portfolio.config.ts.
-   Scene ranges are % of scroll; edit them here if you move a scene.
+   CONTENT — one module per section folder. Each folder owns its scene
+   data, types, camera shot and flight path keys.
    ===================================================================== */
+const SECTION_LIST: SectionModule[] = [
+  hangar,
+  ignition,
+  climb,
+  systems,
+  cloud,
+  banner,
+  formation,
+  final,
+];
+
 const CONTENT: Content = {
   scrollLength: 1400, // total scroll distance, in vh
-  scenes: [
-    {
-      id: "hangar",
-      title: "Hangar",
-      from: 0,
-      to: 10,
-      tint: "#0a1220",
-      lines: [
-        "Every flight starts on the ground.",
-        "Before the speed, there is preparation.",
-      ],
-    },
-
-    {
-      id: "ignition",
-      title: "Ignition",
-      from: 10,
-      to: 20,
-      tint: "#0d1626",
-      lines: [`I'm ${config.name}.`, config.summary],
-    },
-
-    {
-      id: "climb",
-      title: "Night climb",
-      from: 20,
-      to: 32,
-      tint: "#050a1c",
-      lines: [
-        "First lines of code.",
-        "No map. Just curiosity.",
-        config.origin,
-      ],
-    },
-
-    {
-      id: "systems",
-      title: "Systems check",
-      from: 32,
-      to: 46,
-      tint: "#2b2350",
-      lines: ["These are the systems I fly with."],
-      systems: config.skills.map((s) => ({
-        part: s.part,
-        skills: `${s.label}: ${s.skills}`,
-      })),
-    },
-
-    {
-      id: "cloud",
-      title: "Cloud break",
-      from: 46,
-      to: 56,
-      tint: "#6b4a5e",
-      lines: [
-        "Then came real problems.",
-        "That's where I learned to solve them.",
-      ],
-    },
-
-    {
-      id: "banner",
-      title: "Banner",
-      from: 56,
-      to: 68,
-      tint: "#1f5f9e",
-      lines: ["Where I've served."],
-      roles: config.experience.map(
-        (e) => `${e.role}, ${e.company} — ${e.period}`,
-      ),
-    },
-
-    {
-      id: "formation",
-      title: "Formation",
-      from: 68,
-      to: 88,
-      tint: "#2a6fae",
-      lines: ["Missions completed."],
-      projects: config.projects,
-    },
-
-    {
-      id: "final",
-      title: "Final climb",
-      from: 88,
-      to: 100,
-      tint: "#7a3518",
-      lines: [
-        "The sky was never the limit.",
-        "Next mission: yours. Let's talk.",
-      ],
-      contacts: config.contacts,
-    },
-  ],
+  scenes: SECTION_LIST.map((s) => s.scene),
   credit: config.credit,
 };
-
-/* ---------- measured from su57.glb (model units) ---------- */
-const MODEL = {
-  url: "/assets/su57.glb",
-  scale: 0.1, // 196 units long -> 19.6 m
-  centerX: 10.99, // recentres the pivot along the fuselage
-  nozzles: [
-    [-73.8, -0.82, -14.73],
-    [-73.8, -0.82, 14.73],
-  ],
-  nozzleRadius: 4.1,
-  gearBottomY: -24.2, // lowest wheel point
-  gearDown: ["SU57-landingOn_6", "SU57-landingOnLight_7"],
-  gearUp: ["SU57-landingOff_5"],
-};
-const GROUND = -MODEL.gearBottomY * MODEL.scale; // jet origin height when parked
 
 const sceneById: Record<string, Scene> = Object.fromEntries(
   CONTENT.scenes.map((s) => [s.id, s]),
@@ -213,76 +88,18 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** device flags: only known in the browser, so the hook fills them in on mount */
 const env = { debug: false, reducedMotion: false, isMobile: false };
 
-/* ---------- skies: one 360 image per group of scenes, lit to match ---------- */
-// sun = [azimuth, elevation] in degrees, measured from each image (0 = jet's heading, + = right)
-const SKIES: Record<string, Sky> = {
-  hangar: {
-    file: "/assets/hangar.jpg",
-    scenes: ["hangar", "ignition"],
-    sun: [0, 35],
-    color: 0x9fc4ff,
-    power: 3.2,
-    env: 2.8,
-    fill: 1.2,
-    exposure: 1.25,
-  },
-  night: {
-    file: "/assets/night.jpg",
-    scenes: ["climb"],
-    sun: [22, 25],
-    color: 0xaac4ff,
-    power: 4.5,
-    env: 3.5,
-    fill: 1.1,
-    exposure: 1.1,
-  },
-  dawn: {
-    file: "/assets/dawn.jpg",
-    scenes: ["systems", "cloud"],
-    sun: [-84, 8],
-    color: 0xffa264,
-    power: 3.2,
-    env: 1.7,
-    fill: 1.1,
-    exposure: 1.05,
-  },
-  day: {
-    file: "/assets/day.jpg",
-    scenes: ["banner", "formation"],
-    sun: [-142, 42],
-    color: 0xfff4e2,
-    power: 3.0,
-    env: 1.6,
-    fill: 1.3,
-    exposure: 1.0,
-  },
-  sunset: {
-    file: "/assets/sunset.jpg",
-    scenes: ["final"],
-    sun: [15, 8],
-    color: 0xff9a72,
-    power: 3.0,
-    env: 1.6,
-    fill: 0.9,
-    exposure: 1.05,
-  },
-};
-const HANGAR = { eyeHeight: 10, radius: 160 }; // ground projection of hangar.jpg
-const skyOf = (id: string) =>
-  Object.keys(SKIES).find((k) => SKIES[k].scenes.includes(id))!;
+const SKY_OF: Record<string, string> = Object.fromEntries(
+  SECTION_LIST.map((s) => [s.scene.id, s.sky]),
+);
+const SKY_TINT: Record<string, string> = {};
+for (const s of SECTION_LIST)
+  if (!(s.sky in SKY_TINT)) SKY_TINT[s.sky] = s.scene.tint;
+const skyOf = (id: string) => SKY_OF[id];
 /** scroll % where the sky changes: each one is hidden behind the cloud flash */
 const CUTS = CONTENT.scenes
   .slice(1)
   .filter((s, i) => skyOf(s.id) !== skyOf(CONTENT.scenes[i].id))
   .map((s) => s.from);
-
-/* ---------- systems check: label anchors (jet metres) and closeup angles ---------- */
-const PARTS: Record<string, Part> = {
-  Cockpit: { anchor: [6.0, 1.35, 0], az: 48, el: 16, size: 2.3 },
-  Engines: { anchor: [-7.2, 0.4, 1.5], az: 148, el: 22, size: 3.0 },
-  Fuselage: { anchor: [0.5, 1.0, 0], az: 100, el: 40, size: 4.8 },
-  Wings: { anchor: [-3.2, 0.1, 4.8], az: 65, el: 58, size: 4.0 },
-};
 
 /* =====================================================================
    SCENE SETUP
@@ -363,27 +180,10 @@ function monotone(xs: number[], ys: number[]) {
 function createFlightPath() {
   const G = GROUND;
   // [scroll %, x (forward), y (up), z (right)] in metres
-  const keys = [
-    [0, 0, G, 0],
-    [at("ignition", 0), 0, G, 0],
-    [at("ignition", 0.7), 24, G, 0],
-    [at("climb", 0), 55, G + 2.5, 0],
-    [at("climb", 0.3), 112, G + 17, 0],
-    [at("climb", 0.6), 200, 40, 0],
-    [at("climb", 1), 380, 92, -10],
-    [at("systems", 0.5), 470, 110, -12],
-    [at("systems", 1), 560, 114, -10],
-    [at("cloud", 0.5), 750, 128, 0],
-    [at("cloud", 1), 940, 140, 8],
-    [at("banner", 0.5), 1140, 142, 0],
-    [at("banner", 1), 1340, 142, -10],
-    [at("formation", 0.5), 1660, 150, 6],
-    [at("formation", 1), 1980, 155, 0],
-    [at("final", 0.25), 2110, 175, 0],
-    [at("final", 0.55), 2200, 290, 0],
-    [at("final", 0.8), 2228, 450, 0],
-    [100, 2236, 640, 0],
-  ];
+  const keys = SECTION_LIST.flatMap(({ scene: s, keys: ks }) => {
+    const span = s.to - s.from;
+    return ks.map(([f, x, y, z]) => [s.from + span * f, x, y, z]);
+  });
   const col = (i: number) =>
     monotone(
       keys.map((k) => k[0]),
@@ -556,81 +356,20 @@ function createCamera(stage: Stage, path: FlightPath, columns: HTMLElement[]) {
       mixB: t,
     });
 
-  const SHOTS: Record<string, (f: number) => Shot> = {
-    // slow orbit from nose to tail
-    hangar: (f) => shot({ az: mix(18, 158, f), el: mix(5, 9, f), fov: 38 }),
-    // low, behind, close to the nozzles
-    ignition: (f) => {
-      const target = V(-7.6, 0, 0);
-      return shot({
-        az: mix(166, 178, f),
-        el: 3,
-        target,
-        points: around(target, 3.8),
-        fov: 46,
-        fill: 0.9,
-      });
-    },
-    // chase from below, looking toward the moon
-    climb: (f) =>
-      shot({
-        az: mix(204, 196, f),
-        el: mix(-7, -17, smooth(f * 2)),
-        fov: 48,
-        fill: 0.8,
-      }),
-    systems: (f) => {
-      const names = sceneById.systems.systems!.map((s) => s.part);
-      let out = blend(
-        shot({ az: 80, el: 14 }),
-        part(names[0]),
-        smooth((f - 0.05) / 0.12),
-      );
-      for (let i = 1; i < names.length; i++) {
-        const [start] = systemSlot(i);
-        if (f > start - 0.04)
-          out = blend(
-            part(names[i - 1]),
-            part(names[i]),
-            smooth((f - start + 0.04) / 0.1),
-          );
-      }
-      return out;
-    },
-    // head on, the jet closing in
-    cloud: (f) =>
-      shot({
-        az: mix(14, 5, f),
-        el: mix(3, -3, f),
-        fov: 34,
-        fill: mix(0.4, 1, smooth(f)),
-      }),
-    // wide side view; the space behind the tail is left empty for the banner
-    banner: (f) =>
-      shot({ az: mix(96, 86, f), el: 3, fov: 34, fill: 0.95, side: 1 }),
-    formation: (f) =>
-      shot({
-        az: mix(132, 152, f),
-        el: mix(36, 46, f),
-        fov: 42,
-        fill: mix(0.6, 0.45, f),
-      }),
-    // stay low and look up while the jet climbs away
-    final: (f) => {
-      const base = path.position(at("final", 0), V(0, 0, 0));
-      const lag = path
-        .position(at("final", f), V(0, 0, 0))
-        .sub(base)
-        .multiplyScalar(0.15);
-      return shot({
-        az: mix(160, 172, f),
-        el: mix(-6, -20, smooth(f * 2)),
-        fov: 46,
-        fill: 0.8,
-        lag,
-      });
-    },
+  const helpers: ShotHelpers = {
+    V,
+    shot,
+    part,
+    blend,
+    around,
+    mix,
+    smooth,
+    at,
+    path,
   };
+  const SHOTS: Record<string, (f: number) => Shot> = Object.fromEntries(
+    SECTION_LIST.map((s) => [s.scene.id, s.shot(helpers)]),
+  );
 
   /** which shot at scroll p, easing between scenes unless a cloud cut hides the jump */
   function shotAt(p: number) {
@@ -861,7 +600,7 @@ function createSkies(stage: Stage) {
   function apply(name: string) {
     const s = SKIES[name],
       sky = loaded[name];
-    const tint = sceneById[s.scenes[0]].tint;
+    const tint = SKY_TINT[name];
     const onGround = name === "hangar" && !!ground;
     if (ground) ground.visible = onGround;
     scene.background = onGround
@@ -1362,17 +1101,6 @@ function useSortie(refs: Refs) {
    MARKUP — real HTML, server rendered, readable without WebGL.
    `.live` on the root (set by the hook) turns it into the overlay.
    ===================================================================== */
-const SECTIONS: Record<string, ComponentType<SectionProps>> = {
-  hangar: HangarSection,
-  ignition: IgnitionSection,
-  climb: ClimbSection,
-  systems: SystemsSection,
-  cloud: CloudSection,
-  banner: BannerSection,
-  formation: FormationSection,
-  final: FinalSection,
-};
-
 export default function Page() {
   const refs: Refs = {
     root: useRef<HTMLDivElement>(null),
@@ -1383,7 +1111,7 @@ export default function Page() {
     debug: useRef<HTMLParagraphElement>(null),
   };
   useSortie(refs);
-  const { credit, scenes } = CONTENT;
+  const { credit } = CONTENT;
 
   return (
     <div
@@ -1421,17 +1149,14 @@ export default function Page() {
       />
 
       <main ref={refs.story} className="relative z-10">
-        {scenes.map((s, i) => {
-          const Section = SECTIONS[s.id] ?? SectionShell;
-          return (
-            <Section
-              key={s.id}
-              scene={s}
-              last={i === scenes.length - 1}
-              cut={CUTS.includes(s.from)}
-            />
-          );
-        })}
+        {SECTION_LIST.map(({ Component, scene: s }, i) => (
+          <Component
+            key={s.id}
+            scene={s}
+            last={i === SECTION_LIST.length - 1}
+            cut={CUTS.includes(s.from)}
+          />
+        ))}
       </main>
 
       <footer className="relative z-10 px-5 py-8 text-xs text-white/60 in-[.live]:fixed in-[.live]:right-0 [.live_&]:bottom-0 [.live_&]:max-w-[70vw] [.live_&]:py-2 [.live_&]:text-right [.live_&]:text-[10px]">

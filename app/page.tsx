@@ -8,7 +8,7 @@
  * Tailwind: v4 or v3.4+, no config changes
  * Assets:   public/assets/  (su57.glb, the sky .jpg files, cloud.png, poster.jpg)
  */
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type ComponentType, type RefObject } from "react";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -21,6 +21,17 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import config from "@/config/portfolio.config";
+import type { Content, Scene, SectionProps } from "@/types/scene";
+import { FADE, systemSlot } from "@/lib/scene";
+import SectionShell from "@/components/SectionShell";
+import HangarSection from "@/components/sections/HangarSection";
+import IgnitionSection from "@/components/sections/IgnitionSection";
+import ClimbSection from "@/components/sections/ClimbSection";
+import SystemsSection from "@/components/sections/SystemsSection";
+import CloudSection from "@/components/sections/CloudSection";
+import BannerSection from "@/components/sections/BannerSection";
+import FormationSection from "@/components/sections/FormationSection";
+import FinalSection from "@/components/sections/FinalSection";
 
 const body = Barlow({ subsets: ["latin"], weight: ["400", "500"] });
 const condensed = Barlow_Condensed({
@@ -30,28 +41,6 @@ const condensed = Barlow_Condensed({
 });
 
 /* ---------- types ---------- */
-type Scene = {
-  id: string;
-  title: string;
-  from: number;
-  to: number;
-  tint: string;
-  lines: string[];
-  systems?: { part: string; skills: string }[];
-  roles?: string[];
-  projects?: {
-    name: string;
-    description: string;
-    image: string;
-    link: string;
-  }[];
-  contacts?: { label: string; href: string }[];
-};
-type Content = {
-  scrollLength: number;
-  scenes: Scene[];
-  credit: { text: string; model: string; license: string };
-};
 type Sky = {
   file: string;
   scenes: string[];
@@ -294,8 +283,6 @@ const PARTS: Record<string, Part> = {
   Fuselage: { anchor: [0.5, 1.0, 0], az: 100, el: 40, size: 4.8 },
   Wings: { anchor: [-3.2, 0.1, 4.8], az: 65, el: 58, size: 4.0 },
 };
-/** start and end (fraction of the systems scene) of closeup i; used by camera and labels */
-const systemSlot = (i: number) => [0.14 + i * 0.215, 0.14 + (i + 1) * 0.215];
 
 /* =====================================================================
    SCENE SETUP
@@ -1152,8 +1139,6 @@ function createAudio() {
 /* =====================================================================
    HOOK — loads the model, wires the master timeline, owns cleanup
    ===================================================================== */
-const FADE = 0.8; // scroll % used by a text fade
-
 type Refs = {
   root: RefObject<HTMLDivElement | null>;
   story: RefObject<HTMLElement | null>;
@@ -1377,165 +1362,16 @@ function useSortie(refs: Refs) {
    MARKUP — real HTML, server rendered, readable without WebGL.
    `.live` on the root (set by the hook) turns it into the overlay.
    ===================================================================== */
-function SceneSection({ scene: s, last }: { scene: Scene; last: boolean }) {
-  const span = s.to - s.from;
-  const end = last ? 101 : s.to - FADE;
-  const firstLine = s.from + (CUTS.includes(s.from) ? 1.2 : span * 0.02);
-  const lineGap = span * (s.roles || s.projects ? 0.04 : 0.24);
-  const beat = (inAt: number, outAt = end) => ({
-    "data-beat": true,
-    "data-in": inAt,
-    "data-out": outAt,
-  });
-  /* roles and projects share one spot and show one at a time */
-  const rotate = (i: number, count: number) => {
-    const slot = (span * 0.84) / count;
-    const start = s.from + span * 0.14 + slot * i;
-    return beat(start, last ? 101 : start + slot - FADE);
-  };
-  const stack = "grid gap-4 [.live_&]:[&>*]:[grid-area:1/1]";
-  const display = "[font-family:var(--font-condensed)]";
-
-  return (
-    <section
-      id={s.id}
-      aria-label={s.title}
-      data-span={span}
-      data-last={last || undefined}
-    >
-      <div className="in-[.live]:pointer-events-none in-[.live]:fixed in-[.live]:inset-0 [.live_&]:flex [.live_&]:items-end">
-        <div
-          data-column
-          className="w-full max-w-3xl space-y-3 px-5 py-10 [.live_&]:pb-16 sm:[.live_&]:px-12 [.live_&]:landscape:max-w-[min(38rem,44vw)]"
-        >
-          <h2
-            className={`${display} text-sm tracking-[0.3em] text-[#9fe8ff] uppercase in-[.live]:sr-only`}
-          >
-            {s.title}
-          </h2>
-
-          {s.lines.map((text, i) => (
-            <p
-              key={i}
-              {...beat(firstLine + i * lineGap)}
-              className={
-                i < 2
-                  ? `${display} text-[clamp(2.25rem,4.4vw,3.75rem)] leading-[0.95] font-bold text-balance drop-shadow-lg`
-                  : "text-lg text-white/85 drop-shadow-lg sm:text-xl"
-              }
-            >
-              {text}
-            </p>
-          ))}
-
-          {s.systems && (
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-2 [.live_&]:contents">
-              {s.systems.map((sys, i) => {
-                const [from, to] = systemSlot(i);
-                const out =
-                  i === s.systems!.length - 1
-                    ? s.to - FADE
-                    : s.from + span * to - FADE;
-                return (
-                  // opacity only (data-still): a transform here would break the pin positions
-                  <div
-                    key={sys.part}
-                    data-pin={sys.part}
-                    data-still
-                    {...beat(s.from + span * (from + 0.02), out)}
-                    className="[.live_&]:pointer-events-none in-[.live]:fixed in-[.live]:inset-0"
-                  >
-                    <span
-                      data-line
-                      className="absolute top-0 left-0 hidden h-px origin-left bg-[#9fe8ff]/80 in-[.live]:block"
-                    />
-                    <span
-                      data-dot
-                      className="absolute top-0 left-0 -mt-1.5 -ml-1.5 hidden size-3 rounded-full border-2 border-[#9fe8ff] bg-[#070b12] in-[.live]:block"
-                    />
-                    <div
-                      data-box
-                      className="border-l-2 border-[#9fe8ff] pl-3 [.live_&]:absolute [.live_&]:top-0 [.live_&]:left-0 [.live_&]:w-max [.live_&]:max-w-[min(18rem,70vw)] [.live_&]:bg-[#070b12]/80 [.live_&]:py-2 [.live_&]:pr-4"
-                    >
-                      <dt
-                        className={`${display} text-sm tracking-[0.25em] text-[#9fe8ff] uppercase`}
-                      >
-                        {sys.part}
-                      </dt>
-                      <dd className="text-base sm:text-lg">{sys.skills}</dd>
-                    </div>
-                  </div>
-                );
-              })}
-            </dl>
-          )}
-
-          {s.roles && (
-            <div className={stack}>
-              {s.roles.map((role, i) => (
-                <p
-                  key={i}
-                  {...rotate(i, s.roles!.length)}
-                  className="text-2xl drop-shadow-lg sm:text-3xl"
-                >
-                  {role}
-                </p>
-              ))}
-            </div>
-          )}
-
-          {s.projects && (
-            <div className={stack}>
-              {s.projects.map((p, i) => (
-                <article
-                  key={i}
-                  {...rotate(i, s.projects!.length)}
-                  className="max-w-md rounded-lg border border-white/20 bg-[#070b12]/70 p-4 backdrop-blur"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {p.image && (
-                    <img
-                      src={p.image}
-                      alt={`Screenshot of ${p.name}`}
-                      loading="lazy"
-                      className="mb-3 aspect-video w-full rounded object-cover"
-                    />
-                  )}
-                  <h3 className={`${display} text-3xl font-bold`}>{p.name}</h3>
-                  <p className="mt-1 text-white/80">{p.description}</p>
-                  <a
-                    href={p.link}
-                    className="mt-3 inline-block text-[#9fe8ff] underline underline-offset-4"
-                  >
-                    Open project
-                  </a>
-                </article>
-              ))}
-            </div>
-          )}
-
-          {s.contacts && (
-            <nav
-              aria-label="Contact"
-              {...beat(s.from + span * 0.55)}
-              className="flex flex-wrap gap-3 pt-3"
-            >
-              {s.contacts.map((c) => (
-                <a
-                  key={c.label}
-                  href={c.href}
-                  className={`${display} rounded border border-[#9fe8ff]/60 bg-[#070b12]/60 px-4 py-2 text-lg tracking-wider hover:bg-[#9fe8ff] hover:text-[#070b12] focus-visible:bg-[#9fe8ff] focus-visible:text-[#070b12]`}
-                >
-                  {c.label}
-                </a>
-              ))}
-            </nav>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
+const SECTIONS: Record<string, ComponentType<SectionProps>> = {
+  hangar: HangarSection,
+  ignition: IgnitionSection,
+  climb: ClimbSection,
+  systems: SystemsSection,
+  cloud: CloudSection,
+  banner: BannerSection,
+  formation: FormationSection,
+  final: FinalSection,
+};
 
 export default function Page() {
   const refs: Refs = {
@@ -1585,9 +1421,17 @@ export default function Page() {
       />
 
       <main ref={refs.story} className="relative z-10">
-        {scenes.map((s, i) => (
-          <SceneSection key={s.id} scene={s} last={i === scenes.length - 1} />
-        ))}
+        {scenes.map((s, i) => {
+          const Section = SECTIONS[s.id] ?? SectionShell;
+          return (
+            <Section
+              key={s.id}
+              scene={s}
+              last={i === scenes.length - 1}
+              cut={CUTS.includes(s.from)}
+            />
+          );
+        })}
       </main>
 
       <footer className="relative z-10 px-5 py-8 text-xs text-white/60 in-[.live]:fixed in-[.live]:right-0 [.live_&]:bottom-0 [.live_&]:max-w-[70vw] [.live_&]:py-2 [.live_&]:text-right [.live_&]:text-[10px]">

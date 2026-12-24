@@ -20,6 +20,7 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
+import config from "@/config/portfolio.config";
 
 const body = Barlow({ subsets: ["latin"], weight: ["400", "500"] });
 const condensed = Barlow_Condensed({
@@ -92,7 +93,8 @@ type FlightPath = ReturnType<typeof createFlightPath>;
 type CameraRig = ReturnType<typeof createCamera>;
 
 /* =====================================================================
-   CONTENT — edit your text and scene ranges here. Ranges are % of scroll.
+   CONTENT — personal details come from portfolio.config.ts.
+   Scene ranges are % of scroll; edit them here if you move a scene.
    ===================================================================== */
 const CONTENT: Content = {
   scrollLength: 1400, // total scroll distance, in vh
@@ -115,7 +117,7 @@ const CONTENT: Content = {
       from: 10,
       to: 20,
       tint: "#0d1626",
-      lines: ["I'm [Name].", "I build [what you build]."],
+      lines: [`I'm ${config.name}.`, config.summary],
     },
 
     {
@@ -127,7 +129,7 @@ const CONTENT: Content = {
       lines: [
         "First lines of code.",
         "No map. Just curiosity.",
-        "[How and when you started]",
+        config.origin,
       ],
     },
 
@@ -138,12 +140,10 @@ const CONTENT: Content = {
       to: 46,
       tint: "#2b2350",
       lines: ["These are the systems I fly with."],
-      systems: [
-        { part: "Cockpit", skills: "[Frontend skills]" },
-        { part: "Engines", skills: "[Backend skills]" },
-        { part: "Fuselage", skills: "[Database skills]" },
-        { part: "Wings", skills: "[Tools]" },
-      ],
+      systems: config.skills.map((s) => ({
+        part: s.part,
+        skills: `${s.label}: ${s.skills}`,
+      })),
     },
 
     {
@@ -165,7 +165,9 @@ const CONTENT: Content = {
       to: 68,
       tint: "#1f5f9e",
       lines: ["Where I've served."],
-      roles: ["[Role, company, years]"],
+      roles: config.experience.map(
+        (e) => `${e.role}, ${e.company} — ${e.period}`,
+      ),
     },
 
     {
@@ -175,26 +177,7 @@ const CONTENT: Content = {
       to: 88,
       tint: "#2a6fae",
       lines: ["Missions completed."],
-      projects: [
-        {
-          name: "[Project name 1]",
-          description: "[Two-line description]",
-          image: "",
-          link: "#",
-        },
-        {
-          name: "[Project name 2]",
-          description: "[Two-line description]",
-          image: "",
-          link: "#",
-        },
-        {
-          name: "[Project name 3]",
-          description: "[Two-line description]",
-          image: "",
-          link: "#",
-        },
-      ],
+      projects: config.projects,
     },
 
     {
@@ -207,20 +190,10 @@ const CONTENT: Content = {
         "The sky was never the limit.",
         "Next mission: yours. Let's talk.",
       ],
-      contacts: [
-        { label: "[Email]", href: "mailto:you@example.com" },
-        { label: "[GitHub]", href: "#" },
-        { label: "[LinkedIn]", href: "#" },
-        { label: "[Resume PDF]", href: "#" },
-      ],
+      contacts: config.contacts,
     },
   ],
-  credit: {
-    text: '"Sukhoi Su-57 Felon - Fighter Jet - Free" by bohmerang, CC BY-NC-SA 4.0, compressed for web.',
-    model:
-      "https://sketchfab.com/3d-models/sukhoi-su-57-felon-fighter-jet-free-59995d6f34ba4bb7990195be3a745fc5",
-    license: "https://creativecommons.org/licenses/by-nc-sa/4.0/",
-  },
+  credit: config.credit,
 };
 
 /* ---------- measured from su57.glb (model units) ---------- */
@@ -1430,13 +1403,13 @@ function SceneSection({ scene: s, last }: { scene: Scene; last: boolean }) {
       data-span={span}
       data-last={last || undefined}
     >
-      <div className="[.live_&]:pointer-events-none in-[.live]:fixed [.live_&]:inset-0 [.live_&]:flex [.live_&]:items-end">
+      <div className="in-[.live]:pointer-events-none in-[.live]:fixed in-[.live]:inset-0 [.live_&]:flex [.live_&]:items-end">
         <div
           data-column
           className="w-full max-w-3xl space-y-3 px-5 py-10 [.live_&]:pb-16 sm:[.live_&]:px-12 [.live_&]:landscape:max-w-[min(38rem,44vw)]"
         >
           <h2
-            className={`${display} text-sm tracking-[0.3em] text-[#9fe8ff] uppercase [.live_&]:sr-only`}
+            className={`${display} text-sm tracking-[0.3em] text-[#9fe8ff] uppercase in-[.live]:sr-only`}
           >
             {s.title}
           </h2>
@@ -1470,7 +1443,7 @@ function SceneSection({ scene: s, last }: { scene: Scene; last: boolean }) {
                     data-pin={sys.part}
                     data-still
                     {...beat(s.from + span * (from + 0.02), out)}
-                    className="[.live_&]:pointer-events-none in-[.live]:fixed [.live_&]:inset-0"
+                    className="[.live_&]:pointer-events-none in-[.live]:fixed in-[.live]:inset-0"
                   >
                     <span
                       data-line
@@ -1590,7 +1563,7 @@ export default function Page() {
       <img
         src="/assets/poster.jpg"
         alt=""
-        className="h-[55vh] w-full object-cover [.live_&]:hidden"
+        className="h-[55vh] w-full object-cover in-[.live]:hidden"
         onError={(e) => {
           e.currentTarget.style.display = "none";
         }}
